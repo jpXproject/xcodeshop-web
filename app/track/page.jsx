@@ -1,9 +1,10 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { useEffect, useState, Suspense } from "react";
+import { useSearchParams } from "next/navigation";
 import { MapPin, PackageSearch, CircleCheck, Clock, Loader2, XCircle, Copy } from "lucide-react";
-import { COLORS, FONT_HEADING, rupiah } from "@/lib/tokens";
-import { getOrderByInvoiceId, getStatusLabel } from "@/lib/order-service";
+import { COLORS, FONT_HEADING, FONT_BODY, rupiah } from "@/lib/tokens";
+import { getOrderByInvoiceId } from "@/lib/order-service";
 import GlobalStyles from "@/components/ui/GlobalStyles";
 import Header from "@/components/ui/Header";
 import Footer from "@/components/ui/Footer";
@@ -69,19 +70,22 @@ function StatusTimeline({ status }) {
 }
 
 function TrackOrderContent() {
-  const [code, setCode] = useState("");
+  const searchParams = useSearchParams();
+  const codeFromUrl = searchParams.get("code") || "";
+  const [code, setCode] = useState(codeFromUrl);
   const [loading, setLoading] = useState(false);
   const [searched, setSearched] = useState(false);
   const [result, setResult] = useState(null);
   const { showToast } = useToast();
 
-  const handleSearch = async () => {
-    if (!code.trim()) return;
+  const handleSearch = async (overrideCode) => {
+    const raw = (overrideCode ?? code).trim();
+    if (!raw) return;
     setLoading(true);
     setSearched(false);
 
     try {
-      const invoiceCode = code.trim().toUpperCase();
+      const invoiceCode = raw.toUpperCase();
       const orderData = await getOrderByInvoiceId(invoiceCode);
 
       if (orderData) {
@@ -116,6 +120,15 @@ function TrackOrderContent() {
     }
   };
 
+  // Auto-search when arriving from checkout with ?code=
+  useEffect(() => {
+    if (codeFromUrl.trim()) {
+      setCode(codeFromUrl);
+      handleSearch(codeFromUrl);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [codeFromUrl]);
+
   const copyInvoice = () => {
     if (!result) return;
     navigator.clipboard?.writeText(result.invoice);
@@ -123,7 +136,7 @@ function TrackOrderContent() {
   };
 
   return (
-    <div className="w-full min-h-screen" style={{ background: COLORS.bg, color: COLORS.text, fontFamily: "'Inter', sans-serif" }}>
+    <div className="w-full min-h-screen" style={{ background: COLORS.bg, color: COLORS.text, fontFamily: FONT_BODY }}>
       <GlobalStyles />
       <Header activePage="track" maxWidth="max-w-4xl" />
 
@@ -131,13 +144,13 @@ function TrackOrderContent() {
         <div className="text-center mb-8">
           <div
             className="w-14 h-14 rounded-full flex items-center justify-center mx-auto mb-4"
-            style={{ background: "rgba(244,180,0,0.08)", border: `1px solid rgba(244,180,0,0.3)` }}
+            style={{ background: "rgba(226,35,26,0.1)", border: `1px solid rgba(226,35,26,0.35)` }}
           >
             <MapPin size={22} style={{ color: COLORS.primary }} />
           </div>
           <h1 className="text-2xl sm:text-3xl font-semibold" style={{ fontFamily: FONT_HEADING }}>Lacak Pesanan</h1>
           <p className="text-sm mt-2" style={{ color: COLORS.textMuted }}>
-            Masukkan kode invoice atau email untuk melihat status pesananmu.
+            Masukkan kode invoice untuk melihat status pesananmu.
           </p>
         </div>
 
@@ -208,11 +221,18 @@ function TrackOrderContent() {
   );
 }
 
-// ToastProvider wraps the page so useToast() works inside TrackOrderContent.
 export default function TrackOrder() {
   return (
     <ToastProvider>
-      <TrackOrderContent />
+      <Suspense
+        fallback={
+          <div className="w-full min-h-screen flex items-center justify-center" style={{ background: COLORS.bg }}>
+            <Loading label="Memuat..." />
+          </div>
+        }
+      >
+        <TrackOrderContent />
+      </Suspense>
     </ToastProvider>
   );
 }

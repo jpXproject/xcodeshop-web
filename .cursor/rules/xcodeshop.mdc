@@ -1,0 +1,30 @@
+---
+description: XCodeShop project conventions for Cursor Agent
+alwaysApply: true
+---
+
+# XCodeShop Web
+
+Next.js (App Router) + Tailwind + Supabase store for Roblox Fish It / Robux.
+
+## Design system
+
+- Tokens live in `lib/tokens.js` — single source of truth.
+- Dark gaming: bg `#0B0D10` / `#12151C`, primary Roblox red `#E2231A`, price gold `#F5C518`.
+- Do NOT reintroduce cyan/magenta/purple glow stacks or pastel neumorphism.
+- Homepage hero: brand + one headline + one CTA only. No stats/chips in hero.
+- Prefer compact layouts; avoid emoji clutter in UI chrome.
+
+## Architecture
+
+- Pages: `app/page.jsx`, `app/order/page.jsx`, `app/track/page.jsx`, `app/admin/*`
+- UI: `components/ui/*`
+- Cart: `lib/cart-service.js` (localStorage) → checkout at `/order`
+- Env: `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_ANON_KEY` in `.env.local`
+
+## Agent workflow
+
+- Prefer editing existing components over adding parallel “Premium*” duplicates.
+- Keep checkout wired: cart → `/order`, success → `/track?code=...`
+- Do not commit secrets (`.env.local`).
+- Run via workspace tasks: **Terminal → Run Task → XCodeShop: Dev Server**

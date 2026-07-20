@@ -1,6 +1,5 @@
 import React from "react";
 import Link from "next/link";
-import { Waves } from "lucide-react";
 import { COLORS, FONT_HEADING } from "../../lib/tokens";
 
 const SERVICE_LINKS = [
@@ -24,10 +23,10 @@ export default function Footer({ variant = "full", maxWidth = "max-w-6xl" }) {
           <div>
             <div className="flex items-center gap-2 mb-3">
               <div
-                className="w-7 h-7 rounded-lg flex items-center justify-center"
-                style={{ background: `linear-gradient(135deg, ${COLORS.primary}, ${COLORS.secondary})` }}
+                className="w-7 h-7 rounded-md flex items-center justify-center text-[10px] font-bold"
+                style={{ background: COLORS.primary, color: COLORS.primaryText, fontFamily: FONT_HEADING }}
               >
-                <Waves size={14} color="#0D0D0D" />
+                XC
               </div>
               <span className="text-sm font-semibold" style={{ fontFamily: FONT_HEADING }}>XCodeShop</span>
             </div>

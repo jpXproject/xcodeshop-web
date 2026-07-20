@@ -1,9 +1,11 @@
 "use client";
 
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useMemo, useState } from "react";
+import { useRouter, useSearchParams } from "next/navigation";
 import { Waves, ChevronLeft, QrCode, Landmark, ShieldCheck, Copy, CircleCheck, MapPin } from "lucide-react";
-import { COLORS, FONT_HEADING, rupiah, formatTime } from "@/lib/tokens";
+import { COLORS, FONT_HEADING, FONT_BODY, rupiah, formatTime } from "@/lib/tokens";
 import { supabase } from "@/lib/supabase";
+import { loadCart, clearCart } from "@/lib/cart-service";
 import GlobalStyles from "@/components/ui/GlobalStyles";
 import Header from "@/components/ui/Header";
 import Footer from "@/components/ui/Footer";
@@ -15,10 +17,8 @@ import Loading from "@/components/ui/Loading";
 import { ToastProvider, useToast } from "@/components/ui/Toast";
 
 // ---------------------------------------------------------------------------
-// XCodeShop — Halaman Pesan (with Supabase integration)
-// Note: intentionally no Roblox password / 2FA backup-code collection.
-// See earlier note — that pattern is an account-takeover risk for buyers.
-// The "Robux via username" (no-login) method covers the same use case.
+// XCodeShop — Halaman Pesan
+// Cart-aware: reads localStorage cart and/or ?id= product query.
 // ---------------------------------------------------------------------------
 
 const PAYMENT_METHODS = [
@@ -26,7 +26,6 @@ const PAYMENT_METHODS = [
   { id: "va", label: "Bank Virtual Account", desc: "Transfer otomatis via Mandiri, BNI, BRI, Permata, dll.", fee: 4000, icon: Landmark },
 ];
 
-// Utility function to generate next invoice ID
 async function generateInvoiceId() {
   try {
     const { data, error } = await supabase
@@ -39,21 +38,25 @@ async function generateInvoiceId() {
 
     if (data && data.length > 0) {
       const lastId = data[0].id;
-      const lastNum = parseInt(lastId.replace("XCS-", ""));
+      const lastNum = parseInt(String(lastId).replace("XCS-", ""), 10) || 0;
       return `XCS-${String(lastNum + 1).padStart(5, "0")}`;
     }
 
     return "XCS-00001";
   } catch (err) {
     console.error("Error generating invoice ID:", err);
-    // Fallback: generate random invoice
     return `XCS-${String(Math.floor(Math.random() * 99999)).padStart(5, "0")}`;
   }
 }
 
 function OrderPageContent() {
+  const router = useRouter();
+  const searchParams = useSearchParams();
+  const productIdParam = searchParams.get("id");
+
   const [step, setStep] = useState(1);
   const [product, setProduct] = useState(null);
+  const [cartItems, setCartItems] = useState([]);
   const [loadingProduct, setLoadingProduct] = useState(true);
   const [form, setForm] = useState({ username: "", displayName: "", whatsapp: "", email: "", notes: "" });
   const [errors, setErrors] = useState({});
@@ -64,14 +67,40 @@ function OrderPageContent() {
   const [savingOrder, setSavingOrder] = useState(false);
   const { showToast } = useToast();
 
-  // Fetch first featured product for demonstration
-  // In production, this could be parameterized
   useEffect(() => {
     const fetchProduct = async () => {
       try {
+        setLoadingProduct(true);
+        const cart = loadCart();
+
+        // 1) Explicit product id from query
+        if (productIdParam) {
+          const { data, error } = await supabase
+            .from("products")
+            .select("id, name, tag, price, image_url")
+            .eq("id", productIdParam)
+            .limit(1)
+            .maybeSingle();
+
+          if (error) throw error;
+          if (data) {
+            setProduct(data);
+            setCartItems([{ ...data, qty: 1 }]);
+            return;
+          }
+        }
+
+        // 2) Cart from homepage checkout
+        if (cart.length > 0) {
+          setCartItems(cart);
+          setProduct(cart[0]);
+          return;
+        }
+
+        // 3) Fallback: first featured product
         const { data, error } = await supabase
           .from("products")
-          .select("id, name, tag, price")
+          .select("id, name, tag, price, image_url")
           .eq("featured", true)
           .limit(1);
 
@@ -79,16 +108,17 @@ function OrderPageContent() {
 
         if (data && data.length > 0) {
           setProduct(data[0]);
+          setCartItems([{ ...data[0], qty: 1 }]);
         } else {
-          // Fallback to first product if no featured product
           const { data: fallbackData, error: fallbackError } = await supabase
             .from("products")
-            .select("id, name, tag, price")
+            .select("id, name, tag, price, image_url")
             .limit(1);
 
           if (fallbackError) throw fallbackError;
           if (fallbackData && fallbackData.length > 0) {
             setProduct(fallbackData[0]);
+            setCartItems([{ ...fallbackData[0], qty: 1 }]);
           }
         }
       } catch (err) {
@@ -100,9 +130,8 @@ function OrderPageContent() {
     };
 
     fetchProduct();
-  }, [showToast]);
+  }, [showToast, productIdParam]);
 
-  // Generate invoice ID when component mounts
   useEffect(() => {
     generateInvoiceId().then(setInvoice);
   }, []);
@@ -112,6 +141,14 @@ function OrderPageContent() {
     const t = setInterval(() => setCountdown((c) => (c > 0 ? c - 1 : 0)), 1000);
     return () => clearInterval(t);
   }, [step]);
+
+  const itemsSubtotal = useMemo(
+    () => cartItems.reduce((sum, i) => sum + (i.price || 0) * (i.qty || 1), 0),
+    [cartItems]
+  );
+
+  const selectedMethod = PAYMENT_METHODS.find((m) => m.id === method);
+  const total = itemsSubtotal + (selectedMethod?.fee || 0);
 
   if (loadingProduct) {
     return (
@@ -123,19 +160,19 @@ function OrderPageContent() {
 
   if (!product) {
     return (
-      <div className="w-full min-h-screen" style={{ background: COLORS.bg, color: COLORS.text }}>
+      <div className="w-full min-h-screen" style={{ background: COLORS.bg, color: COLORS.text, fontFamily: FONT_BODY }}>
         <Header maxWidth="max-w-2xl" />
         <section className="max-w-2xl mx-auto px-4 sm:px-6 pt-8 pb-16">
           <Card>
-            <p>Gagal memuat produk. Silakan coba lagi nanti.</p>
+            <p className="mb-4">Keranjang kosong dan produk tidak ditemukan.</p>
+            <Button variant="primary" fullWidth onClick={() => router.push("/")}>
+              Kembali Belanja
+            </Button>
           </Card>
         </section>
       </div>
     );
   }
-
-  const selectedMethod = PAYMENT_METHODS.find((m) => m.id === method);
-  const total = product.price + (selectedMethod?.fee || 0);
 
   const validate = () => {
     const e = {};
@@ -155,16 +192,19 @@ function OrderPageContent() {
     try {
       setSavingOrder(true);
 
-      // Save order to Supabase
-      const { data, error } = await supabase.from("orders").insert([
+      const cartSummary = cartItems
+        .map((i) => `${i.name} x${i.qty || 1}`)
+        .join(", ");
+
+      const { error } = await supabase.from("orders").insert([
         {
           id: invoice,
           product_id: product.id,
           username: form.username,
           display_name: form.displayName,
-          whatsapp: "+62" + form.whatsapp,
+          whatsapp: "+62" + form.whatsapp.replace(/\D/g, ""),
           email: form.email,
-          notes: form.notes || null,
+          notes: [form.notes, cartItems.length > 1 ? `Cart: ${cartSummary}` : null].filter(Boolean).join(" | ") || null,
           total: total,
           status: "waiting",
           payment_method: method,
@@ -188,6 +228,7 @@ function OrderPageContent() {
     setCheckingStatus(true);
     setTimeout(() => {
       setCheckingStatus(false);
+      clearCart();
       setStep(4);
     }, 900);
   };
@@ -197,8 +238,11 @@ function OrderPageContent() {
     showToast("Kode invoice disalin", "success");
   };
 
+  const accentSoft = "rgba(226,35,26,0.1)";
+  const accentBorder = "rgba(226,35,26,0.35)";
+
   return (
-    <div className="w-full min-h-screen" style={{ background: COLORS.bg, color: COLORS.text, fontFamily: "'Inter', sans-serif" }}>
+    <div className="w-full min-h-screen" style={{ background: COLORS.bg, color: COLORS.text, fontFamily: FONT_BODY }}>
       <GlobalStyles />
       <Header maxWidth="max-w-2xl" />
 
@@ -214,26 +258,51 @@ function OrderPageContent() {
           </div>
         )}
 
-        {/* Step 1: product + form */}
         {step === 1 && (
           <>
-            <Card className="flex gap-4 mb-6">
-              <div
-                className="w-16 h-16 rounded-lg flex items-center justify-center shrink-0"
-                style={{ background: "rgba(244,180,0,0.08)", border: `1px solid rgba(244,180,0,0.25)` }}
-              >
-                <Waves size={24} style={{ color: COLORS.primary }} />
+            <Card className="mb-6">
+              <h2 className="text-sm font-semibold mb-3" style={{ fontFamily: FONT_HEADING }}>
+                Ringkasan Item
+              </h2>
+              <div className="flex flex-col gap-3">
+                {cartItems.map((item) => (
+                  <div key={item.id} className="flex gap-3 items-center">
+                    <div
+                      className="w-12 h-12 rounded-lg flex items-center justify-center shrink-0 overflow-hidden"
+                      style={{ background: accentSoft, border: `1px solid ${accentBorder}` }}
+                    >
+                      {item.image_url ? (
+                        // eslint-disable-next-line @next/next/no-img-element
+                        <img src={item.image_url} alt="" className="w-full h-full object-cover" />
+                      ) : (
+                        <Waves size={20} style={{ color: COLORS.primary }} />
+                      )}
+                    </div>
+                    <div className="flex-1 min-w-0">
+                      <p className="text-sm font-medium truncate">{item.name}</p>
+                      <p className="text-xs" style={{ color: COLORS.textMuted }}>
+                        {item.tag || "Item"} · x{item.qty || 1}
+                      </p>
+                    </div>
+                    <p className="text-sm font-semibold" style={{ color: COLORS.secondary }}>
+                      {rupiah((item.price || 0) * (item.qty || 1))}
+                    </p>
+                  </div>
+                ))}
               </div>
-              <div>
-                <Badge variant="default" shape="rounded">{product.tag}</Badge>
-                <h1 className="text-base font-medium mt-1.5" style={{ fontFamily: FONT_HEADING }}>{product.name}</h1>
-                <p className="text-xs mt-1" style={{ color: COLORS.textMuted }}>Produk dari database Supabase</p>
-                <p className="text-base font-semibold mt-1.5" style={{ color: COLORS.primary }}>{rupiah(product.price)}</p>
+              <div
+                className="flex justify-between mt-4 pt-3 text-sm font-semibold"
+                style={{ borderTop: `1px solid ${COLORS.border}` }}
+              >
+                <span>Subtotal</span>
+                <span style={{ color: COLORS.secondary }}>{rupiah(itemsSubtotal)}</span>
               </div>
             </Card>
 
             <Card>
-              <h2 className="text-sm font-semibold mb-4" style={{ fontFamily: FONT_HEADING }}>Form Pemesanan</h2>
+              <h2 className="text-sm font-semibold mb-4" style={{ fontFamily: FONT_HEADING }}>
+                Form Pemesanan
+              </h2>
 
               <Input
                 label="Username Roblox"
@@ -283,28 +352,40 @@ function OrderPageContent() {
                 style={{ background: "rgba(34,197,94,0.08)", border: `1px solid rgba(34,197,94,0.25)`, color: COLORS.success }}
               >
                 <ShieldCheck size={14} />
-                Pembayaran aman dan otomatis via Midtrans.
+                Pembayaran aman via Midtrans (simulasi aktif).
               </div>
 
               <Button variant="primary" fullWidth onClick={goToPayment}>
-                Lanjut ke Pembayaran — {rupiah(product.price)}
+                Lanjut ke Pembayaran — {rupiah(itemsSubtotal)}
               </Button>
             </Card>
           </>
         )}
 
-        {/* Step 2: payment method + summary */}
         {step === 2 && (
           <Card>
-            <h2 className="text-sm font-semibold mb-4" style={{ fontFamily: FONT_HEADING }}>Ringkasan Pesanan</h2>
+            <h2 className="text-sm font-semibold mb-4" style={{ fontFamily: FONT_HEADING }}>
+              Ringkasan Pesanan
+            </h2>
 
             <div className="text-xs mb-5" style={{ color: COLORS.textMuted }}>
-              <div className="flex justify-between py-1"><span>Username Roblox</span><span style={{ color: COLORS.text }}>{form.username}</span></div>
-              <div className="flex justify-between py-1"><span>WhatsApp</span><span style={{ color: COLORS.text }}>+62{form.whatsapp}</span></div>
-              <div className="flex justify-between py-1"><span>Email</span><span style={{ color: COLORS.text }}>{form.email}</span></div>
+              <div className="flex justify-between py-1">
+                <span>Username Roblox</span>
+                <span style={{ color: COLORS.text }}>{form.username}</span>
+              </div>
+              <div className="flex justify-between py-1">
+                <span>WhatsApp</span>
+                <span style={{ color: COLORS.text }}>+62{form.whatsapp}</span>
+              </div>
+              <div className="flex justify-between py-1">
+                <span>Email</span>
+                <span style={{ color: COLORS.text }}>{form.email}</span>
+              </div>
             </div>
 
-            <h3 className="text-xs font-semibold mb-2" style={{ color: COLORS.text }}>Pilih Metode Pembayaran</h3>
+            <h3 className="text-xs font-semibold mb-2" style={{ color: COLORS.text }}>
+              Pilih Metode Pembayaran
+            </h3>
             <div className="flex flex-col gap-2 mb-5">
               {PAYMENT_METHODS.map((m) => {
                 const Icon = m.icon;
@@ -314,14 +395,24 @@ function OrderPageContent() {
                     key={m.id}
                     onClick={() => setMethod(m.id)}
                     className="flex items-start gap-3 text-left rounded-lg p-3 transition-colors"
-                    style={{ background: active ? "rgba(244,180,0,0.08)" : COLORS.surface, border: `1px solid ${active ? COLORS.primary : COLORS.border}` }}
+                    style={{
+                      background: active ? accentSoft : COLORS.surface,
+                      border: `1px solid ${active ? COLORS.primary : COLORS.border}`,
+                    }}
                   >
                     <Icon size={18} style={{ color: COLORS.primary }} className="mt-0.5 shrink-0" />
                     <div>
                       <p className="text-sm font-medium" style={{ color: COLORS.text }}>
-                        {m.label} {m.fee > 0 && <span className="text-[11px] font-normal" style={{ color: COLORS.textMuted }}>(+{rupiah(m.fee)})</span>}
+                        {m.label}{" "}
+                        {m.fee > 0 && (
+                          <span className="text-[11px] font-normal" style={{ color: COLORS.textMuted }}>
+                            (+{rupiah(m.fee)})
+                          </span>
+                        )}
                       </p>
-                      <p className="text-[11px] mt-0.5" style={{ color: COLORS.textMuted }}>{m.desc}</p>
+                      <p className="text-[11px] mt-0.5" style={{ color: COLORS.textMuted }}>
+                        {m.desc}
+                      </p>
                     </div>
                   </button>
                 );
@@ -329,10 +420,20 @@ function OrderPageContent() {
             </div>
 
             <div className="rounded-lg p-3 mb-5 text-xs" style={{ background: COLORS.surface, border: `1px solid ${COLORS.border}` }}>
-              <div className="flex justify-between py-1"><span style={{ color: COLORS.textMuted }}>Harga Item</span><span>{rupiah(PRODUCT.price)}</span></div>
-              <div className="flex justify-between py-1"><span style={{ color: COLORS.textMuted }}>Biaya Admin</span><span>{rupiah(selectedMethod.fee)}</span></div>
-              <div className="flex justify-between py-1.5 mt-1 font-semibold" style={{ borderTop: `1px solid ${COLORS.border}`, color: COLORS.primary }}>
-                <span>Total Akhir</span><span>{rupiah(total)}</span>
+              <div className="flex justify-between py-1">
+                <span style={{ color: COLORS.textMuted }}>Harga Item</span>
+                <span>{rupiah(itemsSubtotal)}</span>
+              </div>
+              <div className="flex justify-between py-1">
+                <span style={{ color: COLORS.textMuted }}>Biaya Admin</span>
+                <span>{rupiah(selectedMethod?.fee || 0)}</span>
+              </div>
+              <div
+                className="flex justify-between py-1.5 mt-1 font-semibold"
+                style={{ borderTop: `1px solid ${COLORS.border}`, color: COLORS.secondary }}
+              >
+                <span>Total Akhir</span>
+                <span>{rupiah(total)}</span>
               </div>
             </div>
 
@@ -342,60 +443,92 @@ function OrderPageContent() {
           </Card>
         )}
 
-        {/* Step 3: payment instructions */}
         {step === 3 && (
           <Card className="text-center">
-            <h2 className="text-sm font-semibold mb-1" style={{ fontFamily: FONT_HEADING }}>Instruksi Pembayaran</h2>
-            <p className="text-xs mb-4" style={{ color: COLORS.textMuted }}>Selesaikan sebelum waktu habis agar pesanan segera diproses.</p>
+            <h2 className="text-sm font-semibold mb-1" style={{ fontFamily: FONT_HEADING }}>
+              Instruksi Pembayaran
+            </h2>
+            <p className="text-xs mb-4" style={{ color: COLORS.textMuted }}>
+              Selesaikan sebelum waktu habis agar pesanan segera diproses.
+            </p>
 
             <Badge variant="danger" className="!inline-flex mb-5 !text-sm !font-semibold !px-4 !py-1.5">
               Batas waktu {formatTime(countdown)}
             </Badge>
 
             {method === "qris" ? (
-              <div className="w-44 h-44 mx-auto rounded-lg flex items-center justify-center mb-4" style={{ background: COLORS.surface, border: `1px solid ${COLORS.border}` }}>
+              <div
+                className="w-44 h-44 mx-auto rounded-lg flex items-center justify-center mb-4"
+                style={{ background: COLORS.surface, border: `1px solid ${COLORS.border}` }}
+              >
                 <QrCode size={72} style={{ color: COLORS.primary }} />
               </div>
             ) : (
               <div className="rounded-lg p-4 mb-4 text-left text-sm" style={{ background: COLORS.surface, border: `1px solid ${COLORS.border}` }}>
                 <p style={{ color: COLORS.textMuted }}>Nomor Virtual Account</p>
-                <p className="font-mono text-base font-semibold mt-1" style={{ color: COLORS.primary }}>8808 1234 5678 9012</p>
+                <p className="font-mono text-base font-semibold mt-1" style={{ color: COLORS.primary }}>
+                  8808 1234 5678 9012
+                </p>
               </div>
             )}
 
-            <p className="text-xs mb-1" style={{ color: COLORS.textMuted }}>Total Pembayaran</p>
-            <p className="text-xl font-semibold mb-5" style={{ color: COLORS.primary, fontFamily: FONT_HEADING }}>{rupiah(total)}</p>
+            <p className="text-xs mb-1" style={{ color: COLORS.textMuted }}>
+              Total Pembayaran
+            </p>
+            <p className="text-xl font-semibold mb-5" style={{ color: COLORS.secondary, fontFamily: FONT_HEADING }}>
+              {rupiah(total)}
+            </p>
 
             {checkingStatus ? (
               <Loading label="Memeriksa status pembayaran..." />
             ) : (
               <>
-                <Button variant="primary" fullWidth onClick={checkStatus}>Cek Status Pembayaran</Button>
-                <p className="text-[11px] mt-2" style={{ color: COLORS.textMuted }}>Simulasi: klik tombol di atas untuk melanjutkan ke status sukses.</p>
+                <Button variant="primary" fullWidth onClick={checkStatus}>
+                  Cek Status Pembayaran
+                </Button>
+                <p className="text-[11px] mt-2" style={{ color: COLORS.textMuted }}>
+                  Simulasi: klik tombol di atas untuk melanjutkan ke status sukses.
+                </p>
               </>
             )}
           </Card>
         )}
 
-        {/* Step 4: success */}
         {step === 4 && (
           <Card padding="lg" className="text-center">
-            <div className="w-14 h-14 rounded-full flex items-center justify-center mx-auto mb-4" style={{ background: "rgba(34,197,94,0.1)" }}>
+            <div
+              className="w-14 h-14 rounded-full flex items-center justify-center mx-auto mb-4"
+              style={{ background: "rgba(34,197,94,0.1)" }}
+            >
               <CircleCheck size={28} style={{ color: COLORS.success }} />
             </div>
-            <h2 className="text-lg font-semibold mb-1" style={{ fontFamily: FONT_HEADING }}>Pesanan Berhasil Diproses!</h2>
+            <h2 className="text-lg font-semibold mb-1" style={{ fontFamily: FONT_HEADING }}>
+              Pesanan Berhasil Diproses!
+            </h2>
             <p className="text-xs mb-5" style={{ color: COLORS.textMuted }}>
               Pembayaran sudah diverifikasi. Invoice sudah dikirim ke {form.email || "email kamu"}.
             </p>
 
-            <div className="rounded-lg p-3 mb-5 flex items-center justify-between" style={{ background: COLORS.surface, border: `1px solid ${COLORS.border}` }}>
-              <span className="font-mono text-sm" style={{ color: COLORS.primary }}>{invoice}</span>
+            <div
+              className="rounded-lg p-3 mb-5 flex items-center justify-between"
+              style={{ background: COLORS.surface, border: `1px solid ${COLORS.border}` }}
+            >
+              <span className="font-mono text-sm" style={{ color: COLORS.primary }}>
+                {invoice}
+              </span>
               <button onClick={copyInvoice} className="flex items-center gap-1 text-xs" style={{ color: COLORS.textMuted }}>
                 <Copy size={13} /> Salin
               </button>
             </div>
 
-            <Button variant="primary" fullWidth leftIcon={MapPin}>Lacak Pesanan</Button>
+            <Button
+              variant="primary"
+              fullWidth
+              leftIcon={MapPin}
+              onClick={() => router.push(`/track?code=${encodeURIComponent(invoice)}`)}
+            >
+              Lacak Pesanan
+            </Button>
           </Card>
         )}
       </section>
@@ -405,11 +538,18 @@ function OrderPageContent() {
   );
 }
 
-// ToastProvider wraps the page so useToast() works inside OrderPageContent.
 export default function OrderPage() {
   return (
     <ToastProvider>
-      <OrderPageContent />
+      <React.Suspense
+        fallback={
+          <div className="w-full min-h-screen flex items-center justify-center" style={{ background: COLORS.bg }}>
+            <Loading label="Memuat..." />
+          </div>
+        }
+      >
+        <OrderPageContent />
+      </React.Suspense>
     </ToastProvider>
   );
 }
