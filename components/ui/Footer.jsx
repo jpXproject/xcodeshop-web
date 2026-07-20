@@ -1,9 +1,18 @@
 import React from "react";
+import Link from "next/link";
 import { Waves } from "lucide-react";
 import { COLORS, FONT_HEADING } from "../../lib/tokens";
 
-const SERVICE_LINKS = ["Beranda", "Lacak Pesanan", "Hubungi Kami"];
-const LEGAL_LINKS = ["Syarat & Ketentuan", "Kebijakan Privasi", "Kebijakan Refund"];
+const SERVICE_LINKS = [
+  { label: "Beranda", href: "/" },
+  { label: "Lacak Pesanan", href: "/track" },
+  { label: "Hubungi Kami", href: "#contact" },
+];
+const LEGAL_LINKS = [
+  { label: "Syarat & Ketentuan", href: "#tos" },
+  { label: "Kebijakan Privasi", href: "#privacy" },
+  { label: "Kebijakan Refund", href: "#refund" },
+];
 
 // variant: "full" (brand blurb + 2 link columns, used on Homepage)
 //          "simple" (just the brand + copyright, used on narrower pages)
@@ -30,14 +39,26 @@ export default function Footer({ variant = "full", maxWidth = "max-w-6xl" }) {
           <div>
             <h5 className="text-xs font-semibold mb-3 tracking-wide" style={{ color: COLORS.text }}>LAYANAN</h5>
             <ul className="space-y-2 text-xs" style={{ color: COLORS.textMuted }}>
-              {SERVICE_LINKS.map((l) => <li key={l}>{l}</li>)}
+              {SERVICE_LINKS.map((l) => (
+                <li key={l.href}>
+                  <Link href={l.href} style={{ color: "inherit" }}>
+                    {l.label}
+                  </Link>
+                </li>
+              ))}
             </ul>
           </div>
 
           <div>
             <h5 className="text-xs font-semibold mb-3 tracking-wide" style={{ color: COLORS.text }}>LEGAL</h5>
             <ul className="space-y-2 text-xs" style={{ color: COLORS.textMuted }}>
-              {LEGAL_LINKS.map((l) => <li key={l}>{l}</li>)}
+              {LEGAL_LINKS.map((l) => (
+                <li key={l.href}>
+                  <Link href={l.href} style={{ color: "inherit" }}>
+                    {l.label}
+                  </Link>
+                </li>
+              ))}
             </ul>
           </div>
         </div>

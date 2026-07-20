@@ -33,16 +33,36 @@ const STATUS_LABEL = { waiting: "Menunggu", paid: "Dibayar", processing: "Dipros
 const STATUS_COLOR = { waiting: COLORS.textMuted, paid: COLORS.secondary, processing: COLORS.primary, completed: COLORS.success, cancelled: COLORS.danger };
 
 function exportCSV(rows) {
-  const header = ["Invoice", "Produk", "Username", "WhatsApp", "Total", "Status", "Tanggal"];
-  const lines = rows.map((r) => [r.id, r.product, r.buyer, r.whatsapp, r.total, STATUS_LABEL[r.status], r.createdAt].join(","));
-  const csv = [header.join(","), ...lines].join("\n");
-  const blob = new Blob([csv], { type: "text/csv;charset=utf-8;" });
-  const url = URL.createObjectURL(blob);
-  const a = document.createElement("a");
-  a.href = url;
-  a.download = "xcodeshop-orders.csv";
-  a.click();
-  URL.revokeObjectURL(url);
+  try {
+    if (!rows || rows.length === 0) {
+      console.warn("No data to export");
+      return;
+    }
+
+    const header = ["Invoice", "Produk", "Username", "WhatsApp", "Total", "Status", "Tanggal"];
+    const lines = rows.map((r) => [r.id, r.product, r.buyer, r.whatsapp, r.total, STATUS_LABEL[r.status], r.createdAt].join(","));
+    const csv = [header.join(","), ...lines].join("\n");
+    
+    const blob = new Blob([csv], { type: "text/csv;charset=utf-8;" });
+    const url = URL.createObjectURL(blob);
+    
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = `xcodeshop-orders-${new Date().toISOString().split("T")[0]}.csv`;
+    a.style.display = "none";
+    
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    
+    // Clean up the URL object after a short delay to ensure download completes
+    setTimeout(() => {
+      URL.revokeObjectURL(url);
+    }, 100);
+  } catch (error) {
+    console.error("Failed to export CSV:", error);
+    throw new Error("Gagal mengekspor CSV. Silakan coba lagi.");
+  }
 }
 
 export default function AdminOrdersPage() {
@@ -59,6 +79,15 @@ export default function AdminOrdersPage() {
     });
   }, [orders, query, statusFilter]);
 
+  const handleExportCSV = () => {
+    try {
+      exportCSV(filtered);
+      showToast("CSV berhasil diunduh", "success");
+    } catch (error) {
+      showToast("Gagal mengekspor CSV. Silakan coba lagi.", "error");
+    }
+  };
+
   const updateStatus = (id, status) => {
     setOrders((prev) => prev.map((o) => (o.id === id ? { ...o, status } : o)));
     showToast(`Status ${id} diubah ke ${STATUS_LABEL[status]}`, "success");
@@ -69,7 +98,7 @@ export default function AdminOrdersPage() {
       <AdminTopbar
         title="Orders"
         description="Kelola dan pantau semua pesanan"
-        action={<Button variant="secondary" leftIcon={Download} onClick={() => exportCSV(filtered)}>Export CSV</Button>}
+        action={<Button variant="secondary" leftIcon={Download} onClick={handleExportCSV}>Export CSV</Button>}
       />
 
       <div className="p-6 sm:p-8">

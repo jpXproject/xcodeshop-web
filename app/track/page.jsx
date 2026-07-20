@@ -3,6 +3,7 @@
 import React, { useState } from "react";
 import { MapPin, PackageSearch, CircleCheck, Clock, Loader2, XCircle, Copy } from "lucide-react";
 import { COLORS, FONT_HEADING, rupiah } from "@/lib/tokens";
+import { getOrderByInvoiceId, getStatusLabel } from "@/lib/order-service";
 import GlobalStyles from "@/components/ui/GlobalStyles";
 import Header from "@/components/ui/Header";
 import Footer from "@/components/ui/Footer";
@@ -14,7 +15,7 @@ import EmptyState from "@/components/ui/EmptyState";
 import { ToastProvider, useToast } from "@/components/ui/Toast";
 
 // ---------------------------------------------------------------------------
-// XCodeShop — Lacak Pesanan (refactored onto the shared design system)
+// XCodeShop — Lacak Pesanan (with Supabase integration)
 // ---------------------------------------------------------------------------
 
 const STATUS_FLOW = [
@@ -23,26 +24,6 @@ const STATUS_FLOW = [
   { key: "processing", label: "Sedang Diproses", icon: Loader2 },
   { key: "completed", label: "Selesai", icon: CircleCheck },
 ];
-
-// Demo dataset — replace with a real Supabase query in production.
-const DEMO_ORDERS = {
-  "XCS-00040": {
-    invoice: "XCS-00040",
-    product: "Boost Peruntungan x8 — 24 Jam",
-    price: 89000,
-    status: "processing",
-    createdAt: "18 Jul 2026, 14:20",
-    serverLink: null,
-  },
-  "XCS-00041": {
-    invoice: "XCS-00041",
-    product: "Ability Spin x10",
-    price: 42000,
-    status: "completed",
-    createdAt: "17 Jul 2026, 09:05",
-    serverLink: "https://www.roblox.com/games/start?placeId=demo&privateServerLinkCode=demo",
-  },
-};
 
 function StatusTimeline({ status }) {
   if (status === "cancelled") {
@@ -94,16 +75,45 @@ function TrackOrderContent() {
   const [result, setResult] = useState(null);
   const { showToast } = useToast();
 
-  const handleSearch = () => {
+  const handleSearch = async () => {
     if (!code.trim()) return;
     setLoading(true);
     setSearched(false);
-    setTimeout(() => {
-      const found = DEMO_ORDERS[code.trim().toUpperCase()] || null;
-      setResult(found);
+
+    try {
+      const invoiceCode = code.trim().toUpperCase();
+      const orderData = await getOrderByInvoiceId(invoiceCode);
+
+      if (orderData) {
+        // Transform the RPC result to match our display format
+        const formattedResult = {
+          invoice: orderData.id,
+          product: orderData.product_name || "Produk Tidak Diketahui",
+          price: orderData.total,
+          status: orderData.status,
+          createdAt: new Date(orderData.created_at).toLocaleDateString("id-ID", {
+            day: "2-digit",
+            month: "short",
+            year: "numeric",
+            hour: "2-digit",
+            minute: "2-digit",
+          }),
+          serverLink: null, // Will be implemented when Midtrans integration is complete
+        };
+        setResult(formattedResult);
+        showToast("Pesanan ditemukan", "success");
+      } else {
+        setResult(null);
+        showToast("Pesanan tidak ditemukan. Cek kembali kode invoice kamu.", "error");
+      }
+    } catch (err) {
+      console.error("Error searching order:", err);
+      setResult(null);
+      showToast("Terjadi kesalahan saat mencari pesanan.", "error");
+    } finally {
       setSearched(true);
       setLoading(false);
-    }, 600);
+    }
   };
 
   const copyInvoice = () => {
@@ -142,7 +152,7 @@ function TrackOrderContent() {
         </Button>
 
         <p className="text-xs mt-3 text-center" style={{ color: COLORS.textMuted }}>
-          Coba kode demo: <span style={{ color: COLORS.primary }}>XCS-00040</span> atau <span style={{ color: COLORS.primary }}>XCS-00041</span>
+          Masukkan kode invoice dari email konfirmasi pesananmu
         </p>
 
         {loading && <div className="mt-8"><Loading label="Mencari pesanan..." block /></div>}

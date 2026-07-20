@@ -3,6 +3,7 @@
 import React, { useEffect, useState } from "react";
 import { Waves, ChevronLeft, QrCode, Landmark, ShieldCheck, Copy, CircleCheck, MapPin } from "lucide-react";
 import { COLORS, FONT_HEADING, rupiah, formatTime } from "@/lib/tokens";
+import { supabase } from "@/lib/supabase";
 import GlobalStyles from "@/components/ui/GlobalStyles";
 import Header from "@/components/ui/Header";
 import Footer from "@/components/ui/Footer";
@@ -14,34 +15,97 @@ import Loading from "@/components/ui/Loading";
 import { ToastProvider, useToast } from "@/components/ui/Toast";
 
 // ---------------------------------------------------------------------------
-// XCodeShop — Halaman Pesan (refactored onto the shared design system)
+// XCodeShop — Halaman Pesan (with Supabase integration)
 // Note: intentionally no Roblox password / 2FA backup-code collection.
 // See earlier note — that pattern is an account-takeover risk for buyers.
 // The "Robux via username" (no-login) method covers the same use case.
 // ---------------------------------------------------------------------------
-
-const PRODUCT = {
-  id: 40,
-  name: "Boost Peruntungan x8 — 24 Jam",
-  tag: "Fish It",
-  price: 89000,
-  desc: "Naikkan peruntungan tangkapan hingga 8x selama 24 jam penuh di server Fish It.",
-};
 
 const PAYMENT_METHODS = [
   { id: "qris", label: "QRIS", desc: "GoPay, OVO, Dana, ShopeePay, dan m-banking pendukung QRIS.", fee: 0, icon: QrCode },
   { id: "va", label: "Bank Virtual Account", desc: "Transfer otomatis via Mandiri, BNI, BRI, Permata, dll.", fee: 4000, icon: Landmark },
 ];
 
+// Utility function to generate next invoice ID
+async function generateInvoiceId() {
+  try {
+    const { data, error } = await supabase
+      .from("orders")
+      .select("id")
+      .order("created_at", { ascending: false })
+      .limit(1);
+
+    if (error) throw error;
+
+    if (data && data.length > 0) {
+      const lastId = data[0].id;
+      const lastNum = parseInt(lastId.replace("XCS-", ""));
+      return `XCS-${String(lastNum + 1).padStart(5, "0")}`;
+    }
+
+    return "XCS-00001";
+  } catch (err) {
+    console.error("Error generating invoice ID:", err);
+    // Fallback: generate random invoice
+    return `XCS-${String(Math.floor(Math.random() * 99999)).padStart(5, "0")}`;
+  }
+}
+
 function OrderPageContent() {
   const [step, setStep] = useState(1);
+  const [product, setProduct] = useState(null);
+  const [loadingProduct, setLoadingProduct] = useState(true);
   const [form, setForm] = useState({ username: "", displayName: "", whatsapp: "", email: "", notes: "" });
   const [errors, setErrors] = useState({});
   const [method, setMethod] = useState("qris");
   const [countdown, setCountdown] = useState(59 * 60 + 59);
   const [checkingStatus, setCheckingStatus] = useState(false);
-  const [invoice] = useState("XCS-" + String(PRODUCT.id).padStart(5, "0"));
+  const [invoice, setInvoice] = useState("");
+  const [savingOrder, setSavingOrder] = useState(false);
   const { showToast } = useToast();
+
+  // Fetch first featured product for demonstration
+  // In production, this could be parameterized
+  useEffect(() => {
+    const fetchProduct = async () => {
+      try {
+        const { data, error } = await supabase
+          .from("products")
+          .select("id, name, tag, price")
+          .eq("featured", true)
+          .limit(1);
+
+        if (error) throw error;
+
+        if (data && data.length > 0) {
+          setProduct(data[0]);
+        } else {
+          // Fallback to first product if no featured product
+          const { data: fallbackData, error: fallbackError } = await supabase
+            .from("products")
+            .select("id, name, tag, price")
+            .limit(1);
+
+          if (fallbackError) throw fallbackError;
+          if (fallbackData && fallbackData.length > 0) {
+            setProduct(fallbackData[0]);
+          }
+        }
+      } catch (err) {
+        console.error("Error fetching product:", err);
+        showToast("Gagal memuat produk. Silakan refresh halaman.", "error");
+      } finally {
+        setLoadingProduct(false);
+      }
+    };
+
+    fetchProduct();
+  }, [showToast]);
+
+  // Generate invoice ID when component mounts
+  useEffect(() => {
+    generateInvoiceId().then(setInvoice);
+  }, []);
 
   useEffect(() => {
     if (step !== 3) return;
@@ -49,8 +113,29 @@ function OrderPageContent() {
     return () => clearInterval(t);
   }, [step]);
 
+  if (loadingProduct) {
+    return (
+      <div className="w-full min-h-screen flex items-center justify-center" style={{ background: COLORS.bg }}>
+        <Loading label="Memuat produk..." />
+      </div>
+    );
+  }
+
+  if (!product) {
+    return (
+      <div className="w-full min-h-screen" style={{ background: COLORS.bg, color: COLORS.text }}>
+        <Header maxWidth="max-w-2xl" />
+        <section className="max-w-2xl mx-auto px-4 sm:px-6 pt-8 pb-16">
+          <Card>
+            <p>Gagal memuat produk. Silakan coba lagi nanti.</p>
+          </Card>
+        </section>
+      </div>
+    );
+  }
+
   const selectedMethod = PAYMENT_METHODS.find((m) => m.id === method);
-  const total = PRODUCT.price + (selectedMethod?.fee || 0);
+  const total = product.price + (selectedMethod?.fee || 0);
 
   const validate = () => {
     const e = {};
@@ -66,9 +151,37 @@ function OrderPageContent() {
     if (validate()) setStep(2);
   };
 
-  const confirmPayment = () => {
-    setCountdown(59 * 60 + 59);
-    setStep(3);
+  const confirmPayment = async () => {
+    try {
+      setSavingOrder(true);
+
+      // Save order to Supabase
+      const { data, error } = await supabase.from("orders").insert([
+        {
+          id: invoice,
+          product_id: product.id,
+          username: form.username,
+          display_name: form.displayName,
+          whatsapp: "+62" + form.whatsapp,
+          email: form.email,
+          notes: form.notes || null,
+          total: total,
+          status: "waiting",
+          payment_method: method,
+        },
+      ]);
+
+      if (error) throw error;
+
+      showToast("Pesanan berhasil disimpan. Silakan selesaikan pembayaran.", "success");
+      setCountdown(59 * 60 + 59);
+      setStep(3);
+    } catch (err) {
+      console.error("Error saving order:", err);
+      showToast("Gagal menyimpan pesanan. Silakan coba lagi.", "error");
+    } finally {
+      setSavingOrder(false);
+    }
   };
 
   const checkStatus = () => {
@@ -112,10 +225,10 @@ function OrderPageContent() {
                 <Waves size={24} style={{ color: COLORS.primary }} />
               </div>
               <div>
-                <Badge variant="default" shape="rounded">{PRODUCT.tag}</Badge>
-                <h1 className="text-base font-medium mt-1.5" style={{ fontFamily: FONT_HEADING }}>{PRODUCT.name}</h1>
-                <p className="text-xs mt-1" style={{ color: COLORS.textMuted }}>{PRODUCT.desc}</p>
-                <p className="text-base font-semibold mt-1.5" style={{ color: COLORS.primary }}>{rupiah(PRODUCT.price)}</p>
+                <Badge variant="default" shape="rounded">{product.tag}</Badge>
+                <h1 className="text-base font-medium mt-1.5" style={{ fontFamily: FONT_HEADING }}>{product.name}</h1>
+                <p className="text-xs mt-1" style={{ color: COLORS.textMuted }}>Produk dari database Supabase</p>
+                <p className="text-base font-semibold mt-1.5" style={{ color: COLORS.primary }}>{rupiah(product.price)}</p>
               </div>
             </Card>
 
@@ -174,7 +287,7 @@ function OrderPageContent() {
               </div>
 
               <Button variant="primary" fullWidth onClick={goToPayment}>
-                Lanjut ke Pembayaran — {rupiah(PRODUCT.price)}
+                Lanjut ke Pembayaran — {rupiah(product.price)}
               </Button>
             </Card>
           </>
@@ -223,7 +336,9 @@ function OrderPageContent() {
               </div>
             </div>
 
-            <Button variant="primary" fullWidth onClick={confirmPayment}>Lanjutkan</Button>
+            <Button variant="primary" fullWidth onClick={confirmPayment} disabled={savingOrder}>
+              {savingOrder ? "Menyimpan pesanan..." : "Lanjutkan"}
+            </Button>
           </Card>
         )}
 

@@ -1,13 +1,14 @@
 "use client";
 
 import React, { useState } from "react";
+import Link from "next/link";
 import { Waves, Menu, X, ShoppingCart } from "lucide-react";
 import { COLORS, FONT_HEADING } from "../../lib/tokens";
 
 const NAV_LINKS = [
-  { key: "home", label: "Beranda" },
-  { key: "track", label: "Lacak Pesanan" },
-  { key: "contact", label: "Kontak" },
+  { key: "home", label: "Beranda", href: "/" },
+  { key: "track", label: "Lacak Pesanan", href: "/track" },
+  { key: "contact", label: "Kontak", href: "#contact" },
 ];
 
 // activePage: "home" | "track" | "contact" | null
@@ -35,13 +36,14 @@ export default function Header({ activePage = null, cartCount = 0, onCartClick, 
 
         <nav className="hidden md:flex items-center gap-7 text-sm">
           {NAV_LINKS.map((link) => (
-            <a
+            <Link
               key={link.key}
-              className="hover:text-white transition-colors cursor-pointer"
+              href={link.href}
+              className="hover:text-white transition-colors"
               style={{ color: activePage === link.key ? COLORS.text : COLORS.textMuted }}
             >
               {link.label}
-            </a>
+            </Link>
           ))}
         </nav>
 
@@ -78,9 +80,13 @@ export default function Header({ activePage = null, cartCount = 0, onCartClick, 
       {menuOpen && (
         <div className="md:hidden px-4 pb-4 flex flex-col gap-3 text-sm">
           {NAV_LINKS.map((link) => (
-            <a key={link.key} style={{ color: activePage === link.key ? COLORS.text : COLORS.textMuted }}>
+            <Link
+              key={link.key}
+              href={link.href}
+              style={{ color: activePage === link.key ? COLORS.text : COLORS.textMuted }}
+            >
               {link.label}
-            </a>
+            </Link>
           ))}
         </div>
       )}

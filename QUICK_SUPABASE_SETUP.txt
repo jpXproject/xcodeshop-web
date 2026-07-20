@@ -1,0 +1,96 @@
+═══════════════════════════════════════════════════════════════════
+  ⚙️  SUPABASE QUICK SETUP - Phase 2.5
+═══════════════════════════════════════════════════════════════════
+
+STEP 1: OPEN SUPABASE
+──────────────────────
+1. Go to: https://app.supabase.com
+2. Login with your account
+3. Select project: xcodeshop-web
+4. Click: SQL Editor (left sidebar)
+5. Click: New Query
+
+STEP 2: RUN MIGRATION SQL
+──────────────────────────
+Copy-paste entire SQL from:
+📁 supabase/migration-phase2-5-images.sql
+
+Then click: RUN ▶️
+
+Expected: ✅ Query executed successfully
+
+STEP 3: SEED DATABASE
+──────────────────────
+In terminal, run:
+$ node scripts/seed-phase2-5.js
+
+Expected output:
+✅ Found categories: Fish It (3), Top Up (4)
+✅ Inserted 33 Fish It products
+✅ Inserted 5 Robux products
+✅ Phase 2.5 seed completed successfully!
+
+STEP 4: VERIFY DATA
+──────────────────────
+In Supabase SQL Editor, run:
+
+SELECT COUNT(*) FROM products;
+✅ Expected: 38
+
+SELECT tag, COUNT(*) FROM products GROUP BY tag;
+✅ Expected: Fish It (33), Top Up (5)
+
+STEP 5: CHECK ENV VARIABLES
+──────────────────────────
+File: .env.local
+
+Should have:
+NEXT_PUBLIC_SUPABASE_URL=https://xxxxx.supabase.co
+NEXT_PUBLIC_SUPABASE_ANON_KEY=xxxxxxxx
+
+⚠️  Do NOT commit .env.local to git
+
+STEP 6: START DEV SERVER
+──────────────────────────
+In terminal, run:
+$ npm run dev
+
+Open browser:
+🌐 http://localhost:3000
+
+Verify:
+✅ Homepage loads
+✅ 38 products visible
+✅ Images display
+✅ No console errors (F12 to check)
+
+DONE! 🎉
+═══════════════════════════════════════════════════════════════════
+
+TROUBLESHOOTING:
+────────────────
+
+Q: "Column already exists" error?
+A: OK! It means the migration was already run. Safe to proceed.
+   Click RUN again, should complete successfully.
+
+Q: Products not showing?
+A: 1. Verify .env.local has correct Supabase URL and key
+   2. Hard refresh browser: Ctrl+Shift+R
+   3. Check browser console (F12) for errors
+   4. Run verification: node scripts/verify-seed.js
+
+Q: Images not loading?
+A: 1. Check /public/products/ folder exists
+   2. Verify image paths in database
+   3. Run: node scripts/generate-product-images.js
+
+Q: Still stuck?
+A: Read full documentation:
+   📖 SUPABASE_SETUP.md
+   📖 SUPABASE_CHECKLIST.md
+   📖 README_PHASE2.5.md
+
+═══════════════════════════════════════════════════════════════════
+Made with ❤️  by Kiro - Production Ready: July 20, 2026
+═══════════════════════════════════════════════════════════════════
