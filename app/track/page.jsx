@@ -1,0 +1,208 @@
+"use client";
+
+import React, { useState } from "react";
+import { MapPin, PackageSearch, CircleCheck, Clock, Loader2, XCircle, Copy } from "lucide-react";
+import { COLORS, FONT_HEADING, rupiah } from "@/lib/tokens";
+import GlobalStyles from "@/components/ui/GlobalStyles";
+import Header from "@/components/ui/Header";
+import Footer from "@/components/ui/Footer";
+import Card from "@/components/ui/Card";
+import SearchBar from "@/components/ui/SearchBar";
+import Button from "@/components/ui/Button";
+import Loading from "@/components/ui/Loading";
+import EmptyState from "@/components/ui/EmptyState";
+import { ToastProvider, useToast } from "@/components/ui/Toast";
+
+// ---------------------------------------------------------------------------
+// XCodeShop — Lacak Pesanan (refactored onto the shared design system)
+// ---------------------------------------------------------------------------
+
+const STATUS_FLOW = [
+  { key: "waiting", label: "Menunggu Pembayaran", icon: Clock },
+  { key: "paid", label: "Sudah Dibayar", icon: CircleCheck },
+  { key: "processing", label: "Sedang Diproses", icon: Loader2 },
+  { key: "completed", label: "Selesai", icon: CircleCheck },
+];
+
+// Demo dataset — replace with a real Supabase query in production.
+const DEMO_ORDERS = {
+  "XCS-00040": {
+    invoice: "XCS-00040",
+    product: "Boost Peruntungan x8 — 24 Jam",
+    price: 89000,
+    status: "processing",
+    createdAt: "18 Jul 2026, 14:20",
+    serverLink: null,
+  },
+  "XCS-00041": {
+    invoice: "XCS-00041",
+    product: "Ability Spin x10",
+    price: 42000,
+    status: "completed",
+    createdAt: "17 Jul 2026, 09:05",
+    serverLink: "https://www.roblox.com/games/start?placeId=demo&privateServerLinkCode=demo",
+  },
+};
+
+function StatusTimeline({ status }) {
+  if (status === "cancelled") {
+    return (
+      <div
+        className="flex items-center gap-2 rounded-lg px-4 py-3 text-sm"
+        style={{ background: "rgba(239,68,68,0.08)", border: `1px solid ${COLORS.danger}`, color: COLORS.danger }}
+      >
+        <XCircle size={16} />
+        Pesanan dibatalkan
+      </div>
+    );
+  }
+
+  const currentIndex = STATUS_FLOW.findIndex((s) => s.key === status);
+
+  return (
+    <div className="flex flex-col gap-0">
+      {STATUS_FLOW.map((s, i) => {
+        const done = i <= currentIndex;
+        const isLast = i === STATUS_FLOW.length - 1;
+        const Icon = s.icon;
+        return (
+          <div key={s.key} className="flex gap-3">
+            <div className="flex flex-col items-center">
+              <div
+                className="w-7 h-7 rounded-full flex items-center justify-center shrink-0"
+                style={{ background: done ? COLORS.primary : COLORS.surface, border: `1px solid ${done ? COLORS.primary : COLORS.border}` }}
+              >
+                <Icon size={13} style={{ color: done ? COLORS.primaryText : COLORS.textMuted }} />
+              </div>
+              {!isLast && <div className="w-px flex-1 min-h-[24px]" style={{ background: done ? COLORS.primary : COLORS.border }} />}
+            </div>
+            <div className="pb-6">
+              <p className="text-sm font-medium" style={{ color: done ? COLORS.text : COLORS.textMuted }}>{s.label}</p>
+              {i === currentIndex && <p className="text-xs mt-0.5" style={{ color: COLORS.primary }}>Status saat ini</p>}
+            </div>
+          </div>
+        );
+      })}
+    </div>
+  );
+}
+
+function TrackOrderContent() {
+  const [code, setCode] = useState("");
+  const [loading, setLoading] = useState(false);
+  const [searched, setSearched] = useState(false);
+  const [result, setResult] = useState(null);
+  const { showToast } = useToast();
+
+  const handleSearch = () => {
+    if (!code.trim()) return;
+    setLoading(true);
+    setSearched(false);
+    setTimeout(() => {
+      const found = DEMO_ORDERS[code.trim().toUpperCase()] || null;
+      setResult(found);
+      setSearched(true);
+      setLoading(false);
+    }, 600);
+  };
+
+  const copyInvoice = () => {
+    if (!result) return;
+    navigator.clipboard?.writeText(result.invoice);
+    showToast("Kode invoice disalin", "success");
+  };
+
+  return (
+    <div className="w-full min-h-screen" style={{ background: COLORS.bg, color: COLORS.text, fontFamily: "'Inter', sans-serif" }}>
+      <GlobalStyles />
+      <Header activePage="track" maxWidth="max-w-4xl" />
+
+      <section className="max-w-xl mx-auto px-4 sm:px-6 pt-14 pb-16">
+        <div className="text-center mb-8">
+          <div
+            className="w-14 h-14 rounded-full flex items-center justify-center mx-auto mb-4"
+            style={{ background: "rgba(244,180,0,0.08)", border: `1px solid rgba(244,180,0,0.3)` }}
+          >
+            <MapPin size={22} style={{ color: COLORS.primary }} />
+          </div>
+          <h1 className="text-2xl sm:text-3xl font-semibold" style={{ fontFamily: FONT_HEADING }}>Lacak Pesanan</h1>
+          <p className="text-sm mt-2" style={{ color: COLORS.textMuted }}>
+            Masukkan kode invoice atau email untuk melihat status pesananmu.
+          </p>
+        </div>
+
+        <SearchBar
+          value={code}
+          onChange={setCode}
+          onSubmit={handleSearch}
+          placeholder="Contoh: XCS-00040 atau email kamu"
+        />
+        <Button variant="primary" fullWidth className="mt-3" onClick={handleSearch} disabled={loading}>
+          {loading ? "Mencari..." : "Cek Status"}
+        </Button>
+
+        <p className="text-xs mt-3 text-center" style={{ color: COLORS.textMuted }}>
+          Coba kode demo: <span style={{ color: COLORS.primary }}>XCS-00040</span> atau <span style={{ color: COLORS.primary }}>XCS-00041</span>
+        </p>
+
+        {loading && <div className="mt-8"><Loading label="Mencari pesanan..." block /></div>}
+
+        {!loading && searched && (
+          <div className="mt-8">
+            {result ? (
+              <Card>
+                <div className="flex items-center justify-between mb-1">
+                  <h2 className="text-sm font-semibold" style={{ fontFamily: FONT_HEADING }}>Detail Pesanan</h2>
+                  <button onClick={copyInvoice} className="flex items-center gap-1 text-xs" style={{ color: COLORS.textMuted }}>
+                    <Copy size={12} /> {result.invoice}
+                  </button>
+                </div>
+                <p className="text-xs mb-4" style={{ color: COLORS.textMuted }}>Dibuat {result.createdAt}</p>
+
+                <div className="flex items-center justify-between text-sm mb-1">
+                  <span style={{ color: COLORS.textMuted }}>Produk</span>
+                  <span style={{ color: COLORS.text }}>{result.product}</span>
+                </div>
+                <div className="flex items-center justify-between text-sm mb-5">
+                  <span style={{ color: COLORS.textMuted }}>Total</span>
+                  <span className="font-semibold" style={{ color: COLORS.primary }}>{rupiah(result.price)}</span>
+                </div>
+
+                <StatusTimeline status={result.status} />
+
+                {result.status === "completed" && result.serverLink && (
+                  <Button
+                    variant="primary"
+                    fullWidth
+                    className="mt-2"
+                    style={{ background: COLORS.success, color: "#0D2415" }}
+                    onClick={() => window.open(result.serverLink, "_blank")}
+                  >
+                    Buka Link Private Server
+                  </Button>
+                )}
+              </Card>
+            ) : (
+              <EmptyState
+                icon={PackageSearch}
+                title="Pesanan tidak ditemukan"
+                description="Pastikan kode invoice atau email yang dimasukkan sudah benar."
+              />
+            )}
+          </div>
+        )}
+      </section>
+
+      <Footer variant="simple" maxWidth="max-w-4xl" />
+    </div>
+  );
+}
+
+// ToastProvider wraps the page so useToast() works inside TrackOrderContent.
+export default function TrackOrder() {
+  return (
+    <ToastProvider>
+      <TrackOrderContent />
+    </ToastProvider>
+  );
+}
