@@ -2,7 +2,7 @@
 
 import React, { useEffect, useMemo, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
-import { Waves, ChevronLeft, QrCode, Landmark, ShieldCheck, Copy, CircleCheck, MapPin, Loader2 } from "lucide-react";
+import { Waves, ChevronLeft, QrCode, Copy, CircleCheck, MapPin, Loader2 } from "lucide-react";
 import { COLORS, FONT_HEADING, FONT_BODY, rupiah, formatTime } from "@/lib/tokens";
 import { supabase } from "@/lib/supabase";
 import { loadCart, clearCart } from "@/lib/cart-service";
@@ -23,10 +23,11 @@ import { ToastProvider, useToast } from "@/components/ui/Toast";
 // Cart-aware: reads localStorage cart and/or ?id= product query.
 // ---------------------------------------------------------------------------
 
-const PAYMENT_METHODS = [
-  { id: "qris", label: "QRIS", desc: "GoPay, OVO, Dana, ShopeePay, dan m-banking pendukung QRIS.", fee: 0, icon: QrCode },
-  { id: "va", label: "Bank Virtual Account", desc: "Transfer otomatis via Mandiri, BNI, BRI, Permata, dll.", fee: 4000, icon: Landmark },
-];
+// Import Indonesia payment methods
+import { PAYMENT_METHODS_ID, calculateTotal } from "@/lib/payment-methods-id";
+
+// Use all Indonesia payment methods
+const DEFAULT_PAYMENT_METHODS = Object.values(PAYMENT_METHODS_ID).filter(m => m.available);
 
 async function generateInvoiceId() {
   try {
@@ -149,7 +150,7 @@ function OrderPageContent() {
     [cartItems]
   );
 
-  const selectedMethod = PAYMENT_METHODS.find((m) => m.id === method);
+  const selectedMethod = DEFAULT_PAYMENT_METHODS.find((m) => m.id === method);
   const total = itemsSubtotal + (selectedMethod?.fee || 0);
 
   if (loadingProduct) {
@@ -429,8 +430,7 @@ function OrderPageContent() {
               Pilih Metode Pembayaran
             </h3>
             <div className="flex flex-col gap-2 mb-5">
-              {PAYMENT_METHODS.map((m) => {
-                const Icon = m.icon;
+              {DEFAULT_PAYMENT_METHODS.map((m) => {
                 const active = method === m.id;
                 return (
                   <button
@@ -443,10 +443,10 @@ function OrderPageContent() {
                       boxShadow: active ? "0 0 15px rgba(226,35,26,0.15)" : "none",
                     }}
                   >
-                    <Icon size={18} style={{ color: active ? COLORS.primary : COLORS.textMuted }} className="mt-0.5 shrink-0" />
+                    <span className="text-xl mt-0.5 shrink-0">{m.icon}</span>
                     <div>
                       <p className="text-sm font-medium" style={{ color: COLORS.text }}>
-                        {m.label}{" "}
+                        {m.name}{" "}
                         {m.fee > 0 && (
                           <span className="text-[11px] font-normal" style={{ color: COLORS.textMuted }}>
                             (+{rupiah(m.fee)})
@@ -454,7 +454,7 @@ function OrderPageContent() {
                         )}
                       </p>
                       <p className="text-[11px] mt-0.5" style={{ color: COLORS.textMuted }}>
-                        {m.desc}
+                        {m.description}
                       </p>
                     </div>
                   </button>
@@ -499,7 +499,7 @@ function OrderPageContent() {
               Batas waktu {formatTime(countdown)}
             </Badge>
 
-            {method === "qris" ? (
+            {method.startsWith("qris") || method === "gopay" || method === "dana" || method === "ovo" ? (
               <div
                 className="w-44 h-44 mx-auto rounded-lg flex items-center justify-center mb-4"
                 style={{ background: COLORS.surface, border: `1px solid ${COLORS.border}` }}
@@ -508,9 +508,11 @@ function OrderPageContent() {
               </div>
             ) : (
               <div className="rounded-lg p-4 mb-4 text-left text-sm" style={{ background: COLORS.surface, border: `1px solid ${COLORS.border}` }}>
-                <p style={{ color: COLORS.textMuted }}>Nomor Virtual Account</p>
+                <p style={{ color: COLORS.textMuted }}>Nomor Pembayaran</p>
                 <p className="font-mono text-base font-semibold mt-1" style={{ color: COLORS.primary }}>
-                  8808 1234 5678 9012
+                  {method === "indomaret" || method === "alfamart"
+                    ? invoice
+                    : `8808 ${invoice.replace("XCS-", "").padStart(5, "0")}`}
                 </p>
               </div>
             )}
