@@ -2,10 +2,12 @@
 
 import React, { useEffect, useMemo, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
-import { Waves, ChevronLeft, QrCode, Landmark, ShieldCheck, Copy, CircleCheck, MapPin } from "lucide-react";
+import { Waves, ChevronLeft, QrCode, Landmark, ShieldCheck, Copy, CircleCheck, MapPin, Loader2 } from "lucide-react";
 import { COLORS, FONT_HEADING, FONT_BODY, rupiah, formatTime } from "@/lib/tokens";
 import { supabase } from "@/lib/supabase";
 import { loadCart, clearCart } from "@/lib/cart-service";
+import { sendInvoiceEmail, notifyAdminOrder } from "@/lib/email-service";
+import { sendOrderConfirmation, notifyAdminNewOrder } from "@/lib/whatsapp-service";
 import GlobalStyles from "@/components/ui/GlobalStyles";
 import Header from "@/components/ui/Header";
 import Footer from "@/components/ui/Footer";
@@ -213,6 +215,46 @@ function OrderPageContent() {
 
       if (error) throw error;
 
+      // Send invoice email to customer
+      try {
+        await sendInvoiceEmail({
+          toEmail: form.email,
+          invoiceId: invoice,
+          customerName: form.displayName || form.username,
+          items: cartItems.map(i => ({ name: i.name, qty: i.qty || 1, price: i.price })),
+          total: total,
+          paymentMethod: method,
+        });
+      } catch (emailErr) {
+        console.warn("Email notification failed:", emailErr);
+      }
+
+      // Send WhatsApp to customer
+      try {
+        await sendOrderConfirmation({
+          to: "+62" + form.whatsapp.replace(/\D/g, ""),
+          invoiceId: invoice,
+          customerName: form.displayName || form.username,
+          items: cartItems,
+          total: total,
+        });
+      } catch (waErr) {
+        console.warn("WhatsApp notification failed:", waErr);
+      }
+
+      // Notify admin
+      try {
+        await notifyAdminNewOrder({
+          invoiceId: invoice,
+          customerName: form.displayName || form.username,
+          whatsapp: "+62" + form.whatsapp.replace(/\D/g, ""),
+          items: cartItems,
+          total: total,
+        });
+      } catch (adminErr) {
+        console.warn("Admin notification failed:", adminErr);
+      }
+
       showToast("Pesanan berhasil disimpan. Silakan selesaikan pembayaran.", "success");
       setCountdown(59 * 60 + 59);
       setStep(3);
@@ -394,13 +436,14 @@ function OrderPageContent() {
                   <button
                     key={m.id}
                     onClick={() => setMethod(m.id)}
-                    className="flex items-start gap-3 text-left rounded-lg p-3 transition-colors"
+                    className="flex items-start gap-3 text-left rounded-lg p-3 transition-all duration-200 hover:scale-[1.01]"
                     style={{
-                      background: active ? accentSoft : COLORS.surface,
+                      background: active ? "rgba(226,35,26,0.08)" : COLORS.surface,
                       border: `1px solid ${active ? COLORS.primary : COLORS.border}`,
+                      boxShadow: active ? "0 0 15px rgba(226,35,26,0.15)" : "none",
                     }}
                   >
-                    <Icon size={18} style={{ color: COLORS.primary }} className="mt-0.5 shrink-0" />
+                    <Icon size={18} style={{ color: active ? COLORS.primary : COLORS.textMuted }} className="mt-0.5 shrink-0" />
                     <div>
                       <p className="text-sm font-medium" style={{ color: COLORS.text }}>
                         {m.label}{" "}

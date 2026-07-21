@@ -11,6 +11,7 @@ import Input from "../../../components/ui/Input";
 import Modal from "../../../components/ui/Modal";
 import ConfirmDialog from "../../../components/ui/ConfirmDialog";
 import EmptyState from "../../../components/ui/EmptyState";
+import ImageUploader from "../../../components/admin/ImageUploader";
 import { useToast } from "../../../components/ui/Toast";
 
 const INITIAL_BANNERS = [
@@ -73,10 +74,15 @@ export default function AdminBannerPage() {
             {sorted.map((b, i) => (
               <Card key={b.id} className="flex items-center gap-4">
                 <div
-                  className="w-20 h-12 rounded-md flex items-center justify-center shrink-0"
+                  className="w-20 h-12 rounded-md flex items-center justify-center shrink-0 overflow-hidden"
                   style={{ background: COLORS.surface, border: `1px solid ${COLORS.border}` }}
                 >
-                  <ImageIcon size={18} style={{ color: COLORS.textMuted }} />
+                  {b.imageUrl ? (
+                    // eslint-disable-next-line @next/next/no-img-element
+                    <img src={b.imageUrl} alt={b.title} className="w-full h-full object-cover" />
+                  ) : (
+                    <ImageIcon size={18} style={{ color: COLORS.textMuted }} />
+                  )}
                 </div>
                 <div className="flex-1 min-w-0">
                   <p className="text-sm font-medium truncate">{b.title}</p>
@@ -102,10 +108,33 @@ export default function AdminBannerPage() {
         )}
       </div>
 
-      <Modal open={modalOpen} onClose={() => setModalOpen(false)} title="Tambah Banner" maxWidth="24rem">
+      <Modal open={modalOpen} onClose={() => setModalOpen(false)} title="Tambah Banner" maxWidth="30rem">
         <Input label="Judul Banner" required value={form.title} onChange={(e) => setForm({ ...form, title: e.target.value })} />
-        <Input label="URL Gambar" hint="Tempel URL gambar (upload langsung menyusul di tahap Supabase Storage)" value={form.imageUrl} onChange={(e) => setForm({ ...form, imageUrl: e.target.value })} />
-        <div className="flex gap-2">
+
+        <div className="space-y-3">
+          <label className="text-xs font-medium mb-1.5 block" style={{ color: COLORS.text }}>
+            Gambar Banner
+          </label>
+          <ImageUploader
+            bucket="headers"
+            folder="banners"
+            maxSize={10}
+            onUploadSuccess={({ url }) => setForm({ ...form, imageUrl: url })}
+          />
+          {form.imageUrl && (
+            <div className="flex items-center gap-3 p-2 rounded-lg" style={{ background: COLORS.surface, border: `1px solid ${COLORS.border}` }}>
+              <img src={form.imageUrl} alt="Preview" className="h-12 object-cover rounded" />
+              <div className="flex-1">
+                <p className="text-xs" style={{ color: COLORS.textMuted }}>Gambar sudah dipilih</p>
+              </div>
+              <button onClick={() => setForm({ ...form, imageUrl: "" })} className="text-xs" style={{ color: COLORS.danger }}>
+                Hapus
+              </button>
+            </div>
+          )}
+        </div>
+
+        <div className="flex gap-2 mt-4">
           <Button variant="outline" fullWidth onClick={() => setModalOpen(false)}>Batal</Button>
           <Button variant="primary" fullWidth onClick={addBanner}>Tambah</Button>
         </div>

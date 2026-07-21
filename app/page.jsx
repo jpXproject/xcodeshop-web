@@ -158,9 +158,15 @@ function HomepageContent() {
       <section data-scroll-target="products" className="max-w-6xl mx-auto px-4 sm:px-6 pt-8 pb-12">
         <div className="flex flex-col sm:flex-row sm:items-end sm:justify-between gap-4 mb-5">
           <div>
-            <h2 className="text-xl sm:text-2xl font-bold" style={{ fontFamily: FONT_HEADING }}>
-              Katalog
-            </h2>
+            <div className="flex items-center gap-3 mb-1">
+              <span
+                className="w-1 h-5 rounded-full"
+                style={{ background: COLORS.primary, boxShadow: "0 0 10px rgba(226,35,26,0.5)" }}
+              />
+              <h2 className="text-xl sm:text-2xl font-bold" style={{ fontFamily: FONT_HEADING }}>
+                Katalog
+              </h2>
+            </div>
             <p className="text-sm mt-1" style={{ color: COLORS.textMuted }}>
               {loadingProducts ? "Memuat..." : `${filtered.length} produk`}
             </p>

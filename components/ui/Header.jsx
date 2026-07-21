@@ -1,9 +1,10 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { useState, useEffect } from "react";
 import Link from "next/link";
 import { Menu, X, ShoppingCart, Search } from "lucide-react";
-import { COLORS, FONT_HEADING, FONT_BODY } from "../../lib/tokens";
+import { COLORS, FONT_HEADING, FONT_BODY, SHADOWS } from "../../lib/tokens";
+import { fetchPublicSettings } from "../../lib/settings-service";
 
 const NAV_LINKS = [
   { key: "home", label: "Beranda", href: "/" },
@@ -11,7 +12,7 @@ const NAV_LINKS = [
 ];
 
 /**
- * Thin header: brand + search + cart
+ * Gaming Header: brand + search + cart with glow effects
  */
 export default function Header({
   activePage = null,
@@ -24,6 +25,11 @@ export default function Header({
 }) {
   const [menuOpen, setMenuOpen] = useState(false);
   const [localQuery, setLocalQuery] = useState(searchValue || "");
+  const [settings, setSettings] = useState({ site_name: "XCodeShop", logo_url: "" });
+
+  useEffect(() => {
+    fetchPublicSettings().then(setSettings).catch(console.error);
+  }, []);
 
   const handleSearchChange = (value) => {
     setLocalQuery(value);
@@ -34,7 +40,7 @@ export default function Header({
     <header
       className="sticky top-0 z-40"
       style={{
-        background: "rgba(11,13,16,0.92)",
+        background: "rgba(11,13,16,0.95)",
         borderBottom: `1px solid ${COLORS.border}`,
         backdropFilter: "blur(12px)",
         fontFamily: FONT_BODY,
@@ -42,23 +48,32 @@ export default function Header({
     >
       <div className={`${maxWidth} mx-auto px-4 sm:px-6 h-14 flex items-center gap-3`}>
         <Link href="/" className="flex items-center gap-2.5 shrink-0 group">
-          <div
-            className="w-8 h-8 rounded-md flex items-center justify-center font-bold text-sm"
-            style={{ background: COLORS.primary, color: COLORS.primaryText, fontFamily: FONT_HEADING }}
-          >
-            XC
-          </div>
+          {settings.logo_url ? (
+            // eslint-disable-next-line @next/next/no-img-element
+            <img
+              src={settings.logo_url}
+              alt={settings.site_name}
+              className="w-8 h-8 rounded-md object-cover"
+            />
+          ) : (
+            <div
+              className="w-8 h-8 rounded-md flex items-center justify-center font-bold text-sm transition-all duration-300 group-hover:shadow-[0_0_20px_rgba(226,35,26,0.5)]"
+              style={{ background: COLORS.primary, color: COLORS.primaryText, fontFamily: FONT_HEADING }}
+            >
+              XC
+            </div>
+          )}
           <span
-            className="text-base font-semibold tracking-tight hidden xs:inline sm:inline"
+            className="text-base font-semibold tracking-tight hidden xs:inline sm:inline transition-colors duration-200"
             style={{ fontFamily: FONT_HEADING, color: COLORS.text }}
           >
-            XCodeShop
+            {settings.site_name || "XCodeShop"}
           </span>
         </Link>
 
         {showSearch && (
           <div
-            className="flex-1 max-w-md mx-auto hidden sm:flex items-center gap-2 rounded-md px-3 h-9"
+            className="flex-1 max-w-md mx-auto hidden sm:flex items-center gap-2 rounded-md px-3 h-9 transition-all duration-200"
             style={{ background: COLORS.surface, border: `1px solid ${COLORS.border}` }}
           >
             <Search size={15} style={{ color: COLORS.textMuted }} />
@@ -67,7 +82,7 @@ export default function Header({
               value={localQuery}
               onChange={(e) => handleSearchChange(e.target.value)}
               placeholder="Cari item Fish It / Robux..."
-              className="flex-1 bg-transparent outline-none text-sm"
+              className="flex-1 bg-transparent outline-none text-sm placeholder:text-opacity-50"
               style={{ color: COLORS.text }}
             />
           </div>
@@ -80,14 +95,17 @@ export default function Header({
             <Link
               key={link.key}
               href={link.href}
-              className="transition-opacity hover:opacity-100"
+              className="transition-all duration-200 hover:text-white relative group"
               style={{
                 color: activePage === link.key ? COLORS.text : COLORS.textMuted,
-                opacity: activePage === link.key ? 1 : 0.85,
                 fontWeight: activePage === link.key ? 600 : 400,
               }}
             >
               {link.label}
+              <span
+                className="absolute -bottom-1 left-0 w-0 h-0.5 bg-red-500 transition-all duration-300 group-hover:w-full"
+                style={{ boxShadow: "0 0 8px rgba(226,35,26,0.6)" }}
+              />
             </Link>
           ))}
         </nav>
@@ -96,15 +114,15 @@ export default function Header({
           {onCartClick && (
             <button
               onClick={onCartClick}
-              className="relative w-9 h-9 rounded-md flex items-center justify-center transition-colors"
+              className="relative w-9 h-9 rounded-md flex items-center justify-center transition-all duration-200 hover:shadow-[0_0_15px_rgba(226,35,26,0.3)]"
               style={{ background: COLORS.surface, border: `1px solid ${COLORS.border}` }}
               aria-label="Keranjang"
             >
               <ShoppingCart size={16} style={{ color: COLORS.text }} />
               {cartCount > 0 && (
                 <span
-                  className="absolute -top-1.5 -right-1.5 text-[9px] min-w-[16px] h-4 px-1 rounded-full flex items-center justify-center font-semibold"
-                  style={{ background: COLORS.primary, color: COLORS.primaryText }}
+                  className="absolute -top-1.5 -right-1.5 text-[9px] min-w-[16px] h-4 px-1 rounded-full flex items-center justify-center font-semibold animate-pulse"
+                  style={{ background: COLORS.primary, color: COLORS.primaryText, boxShadow: "0 0 10px rgba(226,35,26,0.5)" }}
                 >
                   {cartCount}
                 </span>

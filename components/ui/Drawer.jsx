@@ -13,7 +13,7 @@ export default function Drawer({ open, onClose, title, icon: Icon, side = "right
       onClick={onClose}
     >
       <div
-        className="w-full max-w-sm h-full flex flex-col"
+        className="w-full max-w-sm h-full flex flex-col animate-slide-in"
         style={{
           background: COLORS.surface,
           [side === "right" ? "borderLeft" : "borderRight"]: `1px solid ${COLORS.border}`,

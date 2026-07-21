@@ -1,4 +1,4 @@
-import React from "react";
+import React, { useState } from "react";
 import { COLORS } from "../../lib/tokens";
 
 // A single form field: label + (input | textarea) + prefix + error/hint.
@@ -13,10 +13,14 @@ export default function Input({
   className = "",
   ...inputProps
 }) {
+  const [focused, setFocused] = useState(false);
+
   const fieldStyle = {
     background: COLORS.surface,
-    border: `1px solid ${error ? COLORS.danger : COLORS.border}`,
+    border: `1px solid ${error ? COLORS.danger : focused ? COLORS.primary : COLORS.border}`,
     color: COLORS.text,
+    boxShadow: focused ? "0 0 0 3px rgba(226,35,26,0.15)" : "none",
+    transition: "all 0.2s ease",
   };
 
   const Field = multiline ? "textarea" : "input";
@@ -39,6 +43,8 @@ export default function Input({
           rows={multiline ? rows : undefined}
           className={`w-full rounded-lg px-3 py-2.5 text-sm outline-none placeholder:text-[#6b6b6b] ${multiline ? "resize-none" : ""}`}
           style={fieldStyle}
+          onFocus={() => setFocused(true)}
+          onBlur={() => setFocused(false)}
           {...inputProps}
         />
       </div>

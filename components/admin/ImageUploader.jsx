@@ -1,184 +1,158 @@
 'use client';
 
 import React, { useState, useRef } from 'react';
-import { Upload, X, Check, AlertCircle } from 'lucide-react';
-import { COLORS, SHADOWS } from '@/lib/tokens';
-import { supabase } from '@/lib/supabase';
+import { Upload, X, Check, AlertCircle, Copy, CheckCircle2 } from 'lucide-react';
+import { COLORS } from '@/lib/tokens';
+import { uploadImage } from '@/lib/storage-service';
 
 /**
  * ImageUploader Component
- * 
- * Features:
- * - Drag & drop support
- * - File preview
- * - Progress bar
- * - Error handling
- * - Success confirmation
- * 
+ *
  * Props:
  * - bucket: 'products' | 'headers' (default: 'products')
- * - onUploadSuccess: callback function
- * - maxSize: max file size in MB (default: 5)
+ * - folder: optional subfolder (e.g. 'products/puffy-fishy')
+ * - onUploadSuccess({ url, path, originalName, size, type })
+ * - maxSize: max file size in MB (default 5)
  */
 export default function ImageUploader({
   bucket = 'products',
+  folder = '',
   onUploadSuccess,
   maxSize = 5,
-  accepted_formats = ['image/png', 'image/jpeg', 'image/jpg', 'image/webp'],
 }) {
   const fileInputRef = useRef(null);
   const [preview, setPreview] = useState('');
   const [fileName, setFileName] = useState('');
+  const [fileSize, setFileSize] = useState(0);
   const [uploading, setUploading] = useState(false);
   const [progress, setProgress] = useState(0);
-  const [status, setStatus] = useState(''); // 'idle' | 'uploading' | 'success' | 'error'
+  const [status, setStatus] = useState('idle'); // 'idle' | 'uploading' | 'success' | 'error'
   const [errorMsg, setErrorMsg] = useState('');
   const [uploadedUrl, setUploadedUrl] = useState('');
+  const [uploadedPath, setUploadedPath] = useState('');
+  const [copied, setCopied] = useState(false);
   const [isDragging, setIsDragging] = useState(false);
 
-  // Handle file selection (from input or drag-drop)
-  const handleFileSelect = (file) => {
-    if (!file) return;
+  const accepted_formats = ['image/png', 'image/jpeg', 'image/jpg', 'image/webp'];
 
-    // Validate file type
+  function handleFileSelect(file) {
+    if (!file) return;
     if (!accepted_formats.includes(file.type)) {
-      setErrorMsg(`❌ Format tidak didukung. Gunakan: PNG, JPG, WebP`);
+      setErrorMsg('Format tidak didukung. Gunakan PNG, JPG, atau WebP.');
       setStatus('error');
       return;
     }
-
-    // Validate file size
     const fileSizeInMB = file.size / (1024 * 1024);
     if (fileSizeInMB > maxSize) {
-      setErrorMsg(`❌ File terlalu besar. Max ${maxSize}MB, file Anda ${fileSizeInMB.toFixed(2)}MB`);
+      setErrorMsg(`File terlalu besar (${fileSizeInMB.toFixed(2)} MB). Maksimal ${maxSize} MB.`);
       setStatus('error');
       return;
     }
 
     setFileName(file.name);
+    setFileSize(file.size);
     setErrorMsg('');
     setStatus('idle');
+    setUploadedUrl('');
+    setUploadedPath('');
 
-    // Show preview
     const reader = new FileReader();
     reader.onload = (e) => setPreview(e.target.result);
     reader.readAsDataURL(file);
-  };
+  }
 
-  // Click to upload
-  const handleFileInputChange = (e) => {
+  function handleFileInputChange(e) {
     const file = e.target.files?.[0];
     if (file) handleFileSelect(file);
-  };
+  }
 
-  // Drag & drop handlers
-  const handleDragOver = (e) => {
+  function handleDragOver(e) {
     e.preventDefault();
     e.stopPropagation();
     setIsDragging(true);
-  };
-
-  const handleDragLeave = (e) => {
+  }
+  function handleDragLeave(e) {
     e.preventDefault();
     e.stopPropagation();
     setIsDragging(false);
-  };
-
-  const handleDrop = (e) => {
+  }
+  function handleDrop(e) {
     e.preventDefault();
     e.stopPropagation();
     setIsDragging(false);
-
     const file = e.dataTransfer.files?.[0];
     if (file) handleFileSelect(file);
-  };
+  }
 
-  // Upload to Supabase
-  const handleUpload = async () => {
+  async function handleUpload() {
+    const file = fileInputRef.current?.files?.[0] || preview;
+    // Fallback: if user dropped a file but no input ref, we need to re-derive.
     if (!fileInputRef.current?.files?.[0]) {
-      setErrorMsg('❌ Pilih file terlebih dahulu');
+      setErrorMsg('Pilih file terlebih dahulu.');
       setStatus('error');
       return;
     }
-
-    const file = fileInputRef.current.files[0];
+    const actual = fileInputRef.current.files[0];
 
     setUploading(true);
     setStatus('uploading');
-    setProgress(0);
+    setProgress(20);
+    setErrorMsg('');
 
     try {
-      // Generate unique filename
-      const timestamp = Date.now();
-      const randomStr = Math.random().toString(36).substr(2, 9);
-      const ext = file.name.split('.').pop();
-      const filename = `${timestamp}-${randomStr}.${ext}`;
-
-      console.log(`📤 Uploading to bucket: ${bucket}`);
-      console.log(`📁 Filename: ${filename}`);
-
-      // Upload to Supabase storage
-      const { data, error } = await supabase.storage
-        .from(bucket)
-        .upload(filename, file, {
-          cacheControl: '3600',
-          upsert: false,
-        });
-
-      if (error) throw error;
-
-      setProgress(50);
-
-      // Get public URL
-      const { data: publicData } = supabase.storage
-        .from(bucket)
-        .getPublicUrl(filename);
-
-      const publicUrl = publicData.publicUrl;
-
+      const { url, path } = await uploadImage({ file: actual, bucket, folder });
       setProgress(100);
-      setUploadedUrl(publicUrl);
+      setUploadedUrl(url);
+      setUploadedPath(path);
       setStatus('success');
 
-      console.log('✅ Upload success:', publicUrl);
-
-      // Call callback
       onUploadSuccess?.({
-        url: publicUrl,
-        filename: filename,
-        originalName: file.name,
-        size: file.size,
-        type: file.type,
+        url,
+        path,
+        originalName: actual.name,
+        size: actual.size,
+        type: actual.type,
       });
-
-      // Reset after 2 seconds
-      setTimeout(() => {
-        resetForm();
-      }, 2000);
     } catch (err) {
-      console.error('❌ Upload error:', err);
-      setErrorMsg(`❌ Upload gagal: ${err.message}`);
+      console.error('Upload error:', err);
+      setErrorMsg(err.message || 'Upload gagal.');
       setStatus('error');
       setProgress(0);
     } finally {
       setUploading(false);
     }
-  };
+  }
 
-  const resetForm = () => {
+  function resetForm() {
     setPreview('');
     setFileName('');
+    setFileSize(0);
     setProgress(0);
     setStatus('idle');
     setErrorMsg('');
     setUploadedUrl('');
+    setUploadedPath('');
+    setCopied(false);
     if (fileInputRef.current) fileInputRef.current.value = '';
-  };
+  }
 
-  const copyToClipboard = () => {
-    navigator.clipboard.writeText(uploadedUrl);
-    alert('✅ URL copied to clipboard!');
-  };
+  async function copyToClipboard() {
+    try {
+      await navigator.clipboard.writeText(uploadedUrl);
+      setCopied(true);
+      setTimeout(() => setCopied(false), 1800);
+    } catch {
+      // Fallback for older browsers
+      const ta = document.createElement('textarea');
+      ta.value = uploadedUrl;
+      document.body.appendChild(ta);
+      ta.select();
+      try { document.execCommand('copy'); } catch {}
+      document.body.removeChild(ta);
+      setCopied(true);
+      setTimeout(() => setCopied(false), 1800);
+    }
+  }
 
   return (
     <div className="w-full space-y-4">
@@ -278,11 +252,11 @@ export default function ImageUploader({
       {status === 'success' && (
         <div
           className="flex items-center gap-2 p-3 rounded-lg"
-          style={{ backgroundColor: `#06FFA520`, borderLeft: `4px solid #06FFA5` }}
+          style={{ backgroundColor: `${COLORS.success}15`, borderLeft: `4px solid ${COLORS.success}` }}
         >
-          <Check size={20} style={{ color: '#06FFA5' }} />
-          <p style={{ color: '#06FFA5' }} className="text-sm font-medium">
-            ✅ Upload berhasil!
+          <Check size={20} style={{ color: COLORS.success }} />
+          <p style={{ color: COLORS.success }} className="text-sm font-medium">
+            Upload berhasil.
           </p>
         </div>
       )}
@@ -294,7 +268,7 @@ export default function ImageUploader({
           style={{ backgroundColor: `${COLORS.primary}15`, border: `1px solid ${COLORS.primary}` }}
         >
           <p style={{ color: COLORS.textMuted }} className="text-xs font-medium">
-            📎 Public URL:
+            Public URL:
           </p>
           <div className="flex items-center gap-2">
             <code
@@ -305,17 +279,22 @@ export default function ImageUploader({
             </code>
             <button
               onClick={copyToClipboard}
-              className="px-3 py-2 rounded text-xs font-medium transition-all"
+              className="px-3 py-2 rounded text-xs font-medium transition-all flex items-center gap-1.5"
               style={{
                 background: COLORS.primary,
                 color: 'white',
+                opacity: copied ? 0.8 : 1,
               }}
-              onMouseEnter={(e) => (e.target.style.opacity = '0.8')}
-              onMouseLeave={(e) => (e.target.style.opacity = '1')}
             >
-              Copy
+              {copied ? <CheckCircle2 size={13} /> : <Copy size={13} />}
+              {copied ? 'Copied' : 'Copy'}
             </button>
           </div>
+          {uploadedPath && (
+            <p style={{ color: COLORS.textMuted }} className="text-[10px]">
+              path: <code>{uploadedPath}</code>
+            </p>
+          )}
         </div>
       )}
 
@@ -333,7 +312,7 @@ export default function ImageUploader({
               cursor: uploading ? 'not-allowed' : 'pointer',
             }}
           >
-            {uploading ? '⏳ Uploading...' : '✅ Upload Image'}
+            {uploading ? 'Uploading...' : 'Upload Image'}
           </button>
           <button
             onClick={resetForm}
@@ -346,7 +325,7 @@ export default function ImageUploader({
               cursor: uploading ? 'not-allowed' : 'pointer',
             }}
           >
-            ✕ Cancel
+            <X size={14} />
           </button>
         </div>
       )}
@@ -360,12 +339,12 @@ export default function ImageUploader({
           color: COLORS.text,
         }}
       >
-        <p className="font-medium mb-1">💡 Tips:</p>
+        <p className="font-medium mb-1">Tips:</p>
         <ul className="space-y-1" style={{ color: COLORS.textMuted }}>
-          <li>• Format: PNG (transparent), JPG (photo), WebP (optimized)</li>
-          <li>• Max size: {maxSize}MB per file</li>
-          <li>• Product images: 600x600px recommended</li>
-          <li>• Banners: 1920x600px recommended</li>
+          <li>• Format: PNG (transparan), JPG (foto), WebP (optimal)</li>
+          <li>• Maks {maxSize}MB per file</li>
+          <li>• Gambar produk: 600x600 px (rasio 1:1)</li>
+          <li>• Banner: 1920x600 px (rasio 16:5)</li>
         </ul>
       </div>
     </div>

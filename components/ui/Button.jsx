@@ -19,7 +19,12 @@ export default function Button({
   const sizeClasses = size === "sm" ? "text-xs py-2 px-3.5" : "text-sm py-2.5 px-5";
 
   const variants = {
-    primary: { background: COLORS.primary, color: COLORS.primaryText, border: "1px solid transparent" },
+    primary: {
+      background: COLORS.primary,
+      color: COLORS.primaryText,
+      border: "1px solid transparent",
+      boxShadow: "0 4px 14px rgba(226,35,26,0.3)",
+    },
     secondary: { background: COLORS.surface, color: COLORS.text, border: `1px solid ${COLORS.border}` },
     outline: { background: "transparent", color: COLORS.text, border: `1px solid ${COLORS.border}` },
     ghost: { background: "transparent", color: COLORS.textMuted, border: "1px solid transparent" },
@@ -31,7 +36,7 @@ export default function Button({
       type={type}
       disabled={disabled}
       onClick={onClick}
-      className={`inline-flex items-center justify-center gap-1.5 rounded-lg font-semibold transition-transform active:scale-95 disabled:opacity-40 disabled:cursor-not-allowed disabled:active:scale-100 ${sizeClasses} ${fullWidth ? "w-full" : ""} ${className}`}
+      className={`inline-flex items-center justify-center gap-1.5 rounded-lg font-semibold transition-all duration-200 hover:scale-[1.02] active:scale-95 disabled:opacity-40 disabled:cursor-not-allowed disabled:active:scale-100 ${sizeClasses} ${fullWidth ? "w-full" : ""} ${className}`}
       style={{ ...variants[variant], ...style }}
     >
       {LeftIcon && <LeftIcon size={size === "sm" ? 13 : 15} />}
